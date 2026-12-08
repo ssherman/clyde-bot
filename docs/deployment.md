@@ -9,7 +9,7 @@ These steps run the bot with Docker Compose on a home server, for example a Prox
 
 ## 2. Enable the Message Content intent
 
-On the **Bot** page, under Privileged Gateway Intents, turn on **Message Content Intent** and save. Without it the bot sees empty message text and quotes are saved blank.
+On the **Bot** page, under Privileged Gateway Intents, turn on **Message Content Intent** and save. The bot asks Discord for this intent when it connects. If the toggle is off, Discord refuses the connection (gateway close code 4014, "Disallowed intents") and the bot does not start; see Troubleshooting below.
 
 ## 3. Invite the bot to a server
 
@@ -37,6 +37,8 @@ The container runs as uid 1000, so the `data` folder must be owned by that user.
 
 When the bot is ready it registers its slash commands with Discord. They can take a few minutes to appear the first time.
 
+On the first run, check the logs (below) for the `Logged in as` line. If it is missing, see Troubleshooting.
+
 ## 5. Operate
 
 - Follow the logs: `docker compose logs -f`. A line such as `Logged in as <bot name> in 1 guild(s)` means it started.
@@ -44,6 +46,11 @@ When the bot is ready it registers its slash commands with Discord. They can tak
 - Stop: `docker compose down`. The `data` folder is kept.
 - Back up: stop the bot with `docker compose stop`, copy the `data` folder, then `docker compose start`. Copying while it runs gives a point-in-time copy that may miss the newest writes, because SQLite keeps recent changes in a `-wal` file; copy the whole folder, including that file.
 
-## 6. Use a custom quote emote
+## 6. Troubleshooting
+
+- **The log shows `Error: Used disallowed intents` and the bot exits.** Discord closed the connection with code 4014 because the Message Content intent is not enabled for this bot. With `restart: unless-stopped` the container keeps restarting and printing the same error. Turn the intent on as in step 2, then run `docker compose restart`.
+- **The log shows `DISCORD_TOKEN is required` (or another setting error) and the bot exits.** Set the value in `.env` and run `docker compose up -d`.
+
+## 7. Use a custom quote emote
 
 By default a quote is saved by reacting with `💬`. To use a custom emote, upload an emote with the same name to each server, and set `QUOTE_EMOJI` in `.env` to that name (for example `QUOTE_EMOJI=quote`). Only the name is compared. Apply the change with `docker compose up -d`. See [the quotes document](features/quotes.md) for the accepted forms.

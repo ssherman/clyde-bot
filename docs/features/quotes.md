@@ -103,16 +103,16 @@ The SQLite database is `<DATA_DIR>/clyde.db`. The quote tables are:
 
 - `guild_counters`: one row per server (`guild_id`, `last_number`), the last quote number handed out. This is why numbers are never reused.
 - `quotes`: one row per quote, with its internal `id`, `guild_id`, `number` (unique within the server), `channel_id`, `scope_channel_id` (the parent channel for threads), `message_id` (unique), `author_id`, `author_name`, `content`, `message_timestamp`, `saved_by_id` and `saved_at`.
-- `quote_attachments`: one row per attachment, with `quote_id`, `position`, `kind` (`image` or `file`), `filename`, `content_type`, `size` and `stored_path`. `stored_path` is empty when no copy was kept. Rows are deleted together with their quote.
+- `quote_attachments`: one row per attachment, with `quote_id`, `position`, `kind` (`image` or `file`), `filename`, `content_type`, `size` and `stored_path`. `stored_path` is `NULL` when no copy was kept. Rows are deleted together with their quote.
 
 Stored images are written under `<DATA_DIR>/attachments/<guild id>/<message id>/<position>.<ext>`, where `position` is the attachment's place in the message and `ext` is `png`, `jpg`, `gif` or `webp`. Removing a quote deletes that message's folder.
 
 ## Discord requirements
 
-- The Message Content privileged intent must be enabled for the bot in the Discord Developer Portal, otherwise message text arrives empty.
+- The Message Content privileged intent must be enabled for the bot in the Discord Developer Portal. The bot requests it when connecting, so if it is not enabled Discord refuses the connection (gateway close code 4014, "Disallowed intents") and the bot fails to start with `Error: Used disallowed intents`. See [deployment](../deployment.md).
 - Gateway intents the bot requests: Guilds, Guild Message Reactions and Message Content.
 - Partials enabled: Message, Channel and Reaction, so reactions on messages sent before the bot started are still seen.
-- Bot permissions in the channels where it is used: View Channel, Send Messages, Read Message History, Embed Links and Attach Files.
+- Bot permissions in the channels where it is used: View Channels, Send Messages, Send Messages in Threads, Read Message History, Embed Links, Attach Files. Send Messages in Threads is needed for the `Saved as quote` reply to a message in a thread.
 
 ## Source files
 
