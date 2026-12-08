@@ -216,7 +216,11 @@ saved by @shane
 
 ### Quotes: removing
 
-- `/quote remove id:<number>` removes a quote.
+- `/quote-remove id:<number>` removes a quote. It is a separate command, not
+  `/quote remove`, for two Discord reasons: a command with a subcommand can no
+  longer be run bare, which would turn `/quote` into `/quote show`; and
+  Discord permissions apply to a whole top-level command, so only a separate
+  command can be hidden from non-moderators **(call, made while planning)**.
 - Only members with the "Manage Messages" permission may run it **(call:
   the owner said "admins"; Manage Messages lets moderators do it and server
   owners can adjust access in Discord's integration settings)**. The bot also
@@ -225,11 +229,6 @@ saved by @shane
   Confirming deletes the quote and its stored image files.
 - Quote numbers are per server, start at 1, and are never reused after a
   removal.
-
-Because `/quote` has a `remove` action as well as the show form, the command
-shape is `/quote show [user] [id]` and `/quote remove id` if Discord does not
-allow a bare `/quote` alongside a subcommand. The builder confirms which shape
-Discord permits and prefers the bare `/quote` if possible **(call)**.
 
 ## Data
 
@@ -325,4 +324,3 @@ The bot refuses to start with a clear message if the token is missing.
 - Weather condition wording and icons from Open-Meteo's weather codes.
 - How GIF links (Tenor and similar) inside quote text are rendered.
 - Table and column details, migration tooling, logging format.
-- Whether `/quote` is bare or `/quote show`, per the note above.
