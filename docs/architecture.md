@@ -5,12 +5,13 @@
 `src/index.ts` runs these steps in order:
 
 1. `loadConfig(process.env)` reads and validates the settings. A `ConfigError` (for example a missing `DISCORD_TOKEN`) is printed and the process exits with status 1.
-2. `openDatabase(<DATA_DIR>/clyde.db)` creates the data folder if needed, opens SQLite and applies pending migrations.
-3. An `AppContext` of `{ config, db, fetch }` is built, and the discord.js client is created.
-4. Each feature's optional `register(client, ctx)` is called, which attaches event listeners such as the reaction handler.
-5. The interaction router is attached to `InteractionCreate`.
-6. On `ClientReady`, all commands are registered with Discord in one call (`client.application.commands.set`), which replaces the previous set globally. Duplicate command names across features throw.
-7. `client.login` connects. On `SIGINT` or `SIGTERM` the client is destroyed, the database closed, and the process exits with status 0.
+2. `collectCommandData(features)` gathers every command definition. If two commands share a name, the error message (naming the command and feature) is printed and the process exits with status 1, before the database is opened or Discord is contacted.
+3. `openDatabase(<DATA_DIR>/clyde.db)` creates the data folder if needed, opens SQLite and applies pending migrations.
+4. An `AppContext` of `{ config, db, fetch }` is built, and the discord.js client is created.
+5. Each feature's optional `register(client, ctx)` is called, which attaches event listeners such as the reaction handler.
+6. The interaction router is attached to `InteractionCreate`.
+7. On `ClientReady`, all commands are registered with Discord in one call (`client.application.commands.set`), which replaces the previous set globally. `registerCommands` checks for duplicate names again; a failure there is logged as `Failed to register commands:` and the bot keeps running.
+8. `client.login` connects. If it fails (for example Discord refuses the connection because the Message Content intent is not enabled, close code 4014), the error is printed and the process exits with status 1. On `SIGINT` or `SIGTERM` the client is destroyed, the database closed, and the process exits with status 0.
 
 ## Feature and Command contracts
 
@@ -45,7 +46,10 @@ Paths of stored images are kept in the database relative to `DATA_DIR`, and are 
 
 `src/core/router.ts` builds one handler for all interactions from the feature list. It looks commands up by name.
 
-- If a command's `execute` throws, the error is logged and the user gets the ephemeral message `Something went wrong. Please try again.` It is sent as a follow-up if the command had already replied or deferred, otherwise as the reply.
+- If a command's `execute` throws, the error is logged and the user gets the message `Something went wrong. Please try again.` How it is sent depends on how far the command got:
+  - not yet acknowledged: as an ephemeral reply;
+  - deferred but not yet answered: with `editReply`, replacing the "thinking" placeholder. It keeps the visibility chosen when deferring, so after a public deferral (as `/weather` and `/quote` do) the error is public;
+  - already answered: as an ephemeral follow-up.
 - If an autocomplete handler throws, the error is logged and an empty list of choices is returned.
 - If sending the error response itself fails, that is logged and swallowed, so a failure never crashes the process.
 

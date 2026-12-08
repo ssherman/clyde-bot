@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { Events } from 'discord.js';
 import { ConfigError, loadConfig } from './config.js';
-import { createClient, registerCommands } from './core/client.js';
+import { collectCommandData, createClient, registerCommands } from './core/client.js';
 import type { AppContext } from './core/feature.js';
 import { createInteractionHandler } from './core/router.js';
 import { openDatabase } from './db/database.js';
@@ -17,6 +17,14 @@ async function main(): Promise<void> {
       process.exit(1);
     }
     throw error;
+  }
+
+  // Fail fast on duplicate command names, before touching the database or Discord.
+  try {
+    collectCommandData(features);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
   }
 
   const db = openDatabase(join(config.dataDir, 'clyde.db'));

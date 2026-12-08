@@ -13,7 +13,7 @@ clyde-bot is a Discord bot written in TypeScript with discord.js v14. It provide
 ## Layout
 
 ```
-src/index.ts                  startup: config, database, client, features, login
+src/index.ts                  startup: config, command-name check, database, client, features, login
 src/config.ts                 loadConfig and ConfigError
 src/db/database.ts            openDatabase, Db type, migration runner
 src/db/migrations.ts          ordered SQL migrations
@@ -51,7 +51,7 @@ Every feature has exactly one file in `docs/features/`. Read it before changing 
 
 1. Create `src/features/<name>/` with logic files, tests, and adapter files (`command*.ts`, optionally `reactionHandler.ts`).
 2. In `src/features/<name>/index.ts`, export a `Feature` (`name`, `commands`, and optionally `register(client, ctx)` for event listeners).
-3. Add it to the array in `src/features/index.ts`. Command names must be unique across features; startup fails on a duplicate.
+3. Add it to the array in `src/features/index.ts`. Command names must be unique across features: on a duplicate, `src/index.ts` prints the error and exits with status 1 before connecting to Discord.
 4. If it stores data, append a migration to `src/db/migrations.ts` with the next id. Never edit an existing migration.
 5. Write `docs/features/<name>.md` and link it from `docs/README.md`.
 6. Run `npm run check`.

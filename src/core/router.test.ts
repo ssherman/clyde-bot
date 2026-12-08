@@ -16,6 +16,7 @@ interface FakeOptions {
 function fake(options: FakeOptions) {
   const reply = options.reply ?? vi.fn().mockResolvedValue(undefined);
   const followUp = vi.fn().mockResolvedValue(undefined);
+  const editReply = vi.fn().mockResolvedValue(undefined);
   const respond = vi.fn().mockResolvedValue(undefined);
   const interaction = {
     isChatInputCommand: () => options.kind === 'chat',
@@ -25,10 +26,17 @@ function fake(options: FakeOptions) {
     deferred: options.deferred ?? false,
     reply,
     followUp,
+    editReply,
     respond,
   };
   // Hand-built stand-in for a discord.js interaction; only the members the router uses exist.
-  return { interaction: interaction as unknown as Interaction, reply, followUp, respond };
+  return {
+    interaction: interaction as unknown as Interaction,
+    reply,
+    followUp,
+    editReply,
+    respond,
+  };
 }
 
 function makeCommand(overrides: Partial<Command> = {}): Command {
@@ -92,37 +100,59 @@ describe('createInteractionHandler', () => {
     const { handler } = setup(
       makeCommand({ execute: vi.fn().mockRejectedValue(new Error('boom')) }),
     );
-    const { interaction, reply, followUp } = fake({ kind: 'chat' });
+    const { interaction, reply, followUp, editReply } = fake({ kind: 'chat' });
     await handler(interaction);
     expect(reply).toHaveBeenCalledWith({ content: GENERIC_ERROR, flags: MessageFlags.Ephemeral });
     expect(followUp).not.toHaveBeenCalled();
+    expect(editReply).not.toHaveBeenCalled();
     expect(errorSpy).toHaveBeenCalled();
   });
 
-  it('uses followUp when execute throws after deferring', async () => {
+  it('replaces the "thinking" placeholder with editReply when execute throws after deferring', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { handler } = setup(
       makeCommand({ execute: vi.fn().mockRejectedValue(new Error('boom')) }),
     );
-    const { interaction, reply, followUp } = fake({ kind: 'chat', deferred: true });
+    const { interaction, reply, followUp, editReply } = fake({ kind: 'chat', deferred: true });
+    await handler(interaction);
+    expect(editReply).toHaveBeenCalledWith({ content: GENERIC_ERROR });
+    expect(followUp).not.toHaveBeenCalled();
+    expect(reply).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalled();
+  });
+
+  it('uses an ephemeral followUp when execute throws after replying', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { handler } = setup(
+      makeCommand({ execute: vi.fn().mockRejectedValue(new Error('boom')) }),
+    );
+    const { interaction, reply, followUp, editReply } = fake({ kind: 'chat', replied: true });
     await handler(interaction);
     expect(followUp).toHaveBeenCalledWith({
       content: GENERIC_ERROR,
       flags: MessageFlags.Ephemeral,
     });
     expect(reply).not.toHaveBeenCalled();
-    expect(errorSpy).toHaveBeenCalled();
+    expect(editReply).not.toHaveBeenCalled();
   });
 
-  it('uses followUp when execute throws after replying', async () => {
+  it('uses an ephemeral followUp when execute throws after deferring and then replying', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { handler } = setup(
       makeCommand({ execute: vi.fn().mockRejectedValue(new Error('boom')) }),
     );
-    const { interaction, reply, followUp } = fake({ kind: 'chat', replied: true });
+    const { interaction, reply, followUp, editReply } = fake({
+      kind: 'chat',
+      deferred: true,
+      replied: true,
+    });
     await handler(interaction);
-    expect(followUp).toHaveBeenCalledTimes(1);
+    expect(followUp).toHaveBeenCalledWith({
+      content: GENERIC_ERROR,
+      flags: MessageFlags.Ephemeral,
+    });
     expect(reply).not.toHaveBeenCalled();
+    expect(editReply).not.toHaveBeenCalled();
   });
 
   it('responds with [] when autocomplete throws', async () => {

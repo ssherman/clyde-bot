@@ -25,8 +25,11 @@ export function createInteractionHandler(
         } catch (error) {
           console.error(`Command /${interaction.commandName} failed:`, error);
           const message = { content: GENERIC_ERROR, flags: MessageFlags.Ephemeral } as const;
-          if (interaction.replied || interaction.deferred) {
+          if (interaction.replied) {
             await interaction.followUp(message);
+          } else if (interaction.deferred) {
+            // Replaces the "thinking" placeholder; it keeps the visibility chosen when deferring.
+            await interaction.editReply({ content: GENERIC_ERROR });
           } else {
             await interaction.reply(message);
           }
