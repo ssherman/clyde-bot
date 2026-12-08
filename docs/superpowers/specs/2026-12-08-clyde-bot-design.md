@@ -174,8 +174,10 @@ Weather data by Open-Meteo.com
 
 ### Quotes: showing
 
-- `/quote` shows a random quote from this server.
-- `/quote user:<member>` shows a random quote whose author is that member.
+- `/quote` shows a random quote, from this channel by default (see scope
+  below).
+- `/quote user:<member>` shows a random quote whose author is that member,
+  within the same scope.
 - `/quote id:<number>` shows that quote.
 - `user` and `id` together: `id` wins **(call)**.
 - No match (no quotes yet, none for that member, unknown number) gives a
@@ -187,9 +189,21 @@ Weather data by Open-Meteo.com
   the quoted text.
 - The author is shown as a mention when they are still in the server and by
   the stored name otherwise **(call)**.
-- Quotes are server-wide. A quote saved in a restricted channel can appear
-  when `/quote` is run in any channel **(call)**. This is acceptable for two
-  small servers and is documented in the feature doc.
+- Random quotes are scoped by a setting, `QUOTE_SCOPE`. The owner asked for
+  this to be configurable, with per-channel as the default, matching the old
+  bot.
+  - `channel` (default): `/quote` and `/quote user:` pick only from quotes
+    whose original message was in the channel where the command is run.
+  - `server`: they pick from every quote in the server. In this mode a quote
+    saved in a restricted channel can appear in any channel.
+  - The setting is one environment variable applied to every server the bot
+    is in **(call)**. There is no per-server override.
+  - `/quote id:` returns the quote from any channel in the server in both
+    modes **(call)**.
+  - A thread counts as its parent channel, both when a quote is saved in a
+    thread and when `/quote` is run in one **(call)**.
+  - "No match" messages name the scope, for example "No quotes saved from
+    this channel yet".
 
 Sketch:
 
@@ -221,7 +235,8 @@ Discord permits and prefers the bare `/quote` if possible **(call)**.
 
 Per-server data in one SQLite file. Suggested shape, builder may refine:
 
-- `quotes`: id, guild id, per-guild number, channel id, message id, author id,
+- `quotes`: id, guild id, per-guild number, channel id, scope channel id (the
+  parent channel when the message is in a thread), message id, author id,
   author display name at save time, text, message timestamp, saved-by id,
   saved-at timestamp. Unique on (guild id, number) and on message id.
 - `quote_attachments`: quote id, position, kind (image or other), file name,
@@ -280,6 +295,7 @@ Read from environment variables, documented in `.env.example`:
 
 - `DISCORD_TOKEN` (required)
 - `QUOTE_EMOJI` (default 💬)
+- `QUOTE_SCOPE` (`channel` or `server`, default `channel`)
 - `DATA_DIR` (default `./data`)
 
 The bot refuses to start with a clear message if the token is missing.
