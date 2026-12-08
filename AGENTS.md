@@ -26,6 +26,8 @@ src/features/weather/         /weather (openMeteo, resolve, format, cache, comma
 src/features/quotes/          quote book (store, attachments, capture, select, format, remove,
                               reactionHandler, commandQuote, commandRemove, index)
 docs/                         architecture.md, deployment.md, features/<feature>.md
+scripts/deploy-lxc.sh         build and install/update the bot in an Alpine LXC container
+deploy/lxc/clyde-bot.initd    OpenRC service file that script installs
 ```
 
 Tests sit beside the code as `<name>.test.ts`. Design and plan documents are in `docs/superpowers/`; treat them as history, not as the current description of the code.

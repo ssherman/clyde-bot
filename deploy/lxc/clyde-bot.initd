@@ -1,0 +1,30 @@
+#!/sbin/openrc-run
+# OpenRC service for clyde-bot in an Alpine Linux container.
+# Installed to /etc/init.d/clyde-bot by scripts/deploy-lxc.sh.
+
+name="clyde-bot"
+description="clyde-bot Discord bot"
+supervisor=supervise-daemon
+command=/usr/bin/node
+command_args="--max-old-space-size=256 --env-file=/opt/clyde-bot/.env dist/index.js"
+command_user="clyde:clyde"
+directory=/opt/clyde-bot
+supervise_daemon_args="--env NODE_ENV=production"
+output_logger="logger -t clyde-bot -p daemon.info"
+error_logger="logger -t clyde-bot -p daemon.err"
+respawn_delay=5
+respawn_max=0
+
+depend() {
+	need net
+	use logger
+}
+
+# DHCP may still be negotiating when this service starts at boot.
+start_pre() {
+	local i=0
+	while [ $i -lt 30 ] && ! ip route | grep -q '^default'; do
+		sleep 1
+		i=$((i + 1))
+	done
+}
