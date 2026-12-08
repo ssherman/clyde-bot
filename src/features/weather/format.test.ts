@@ -89,8 +89,8 @@ describe('formatWeather', () => {
     expect(out.body).toContain(
       '**Today:** high 40°F (5°C) · low 32°F (0°C) · 0% chance of precipitation',
     );
-    expect(out.body).toContain('`Wed` Cloudy · 44°F / 32°F · 4%');
-    expect(out.body).toContain('`Fri` Light snow · 43°F / 36°F · 27%');
+    expect(out.body).toContain('`Wed` Cloudy · 44°F (7°C) / 32°F (0°C) · 4%');
+    expect(out.body).toContain('`Fri` Light snow · 43°F (6°C) / 36°F (2°C) · 27%');
     expect(out.body.split('\n').filter((l) => l.startsWith('`'))).toHaveLength(5);
   });
 
@@ -100,6 +100,6 @@ describe('formatWeather', () => {
     fc.days[1]!.precipChance = null;
     const { body } = formatWeather(PORTLAND_ME, fc);
     expect(body).toContain('— chance of precipitation');
-    expect(body).toContain('`Wed` Cloudy · 44°F / 32°F · —');
+    expect(body).toContain('`Wed` Cloudy · 44°F (7°C) / 32°F (0°C) · —');
   });
 });

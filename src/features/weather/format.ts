@@ -42,10 +42,6 @@ function round(n: number): number {
   return Math.round(n) + 0;
 }
 
-function whole(f: number): string {
-  return `${round(f)}°F`;
-}
-
 export function formatTemp(f: number): string {
   // Trim float noise so exact halves (38.3°F = 3.5°C) round up as expected.
   const c = Math.round((((f - 32) * 5) / 9) * 1e6) / 1e6;
@@ -96,7 +92,7 @@ export function formatWeather(
     lines.push('');
     for (const d of upcoming) {
       lines.push(
-        `\`${weekday(d.date)}\` ${describeWeatherCode(d.weatherCode)} · ${whole(d.highF)} / ${whole(d.lowF)} · ${chance(d.precipChance)}`,
+        `\`${weekday(d.date)}\` ${describeWeatherCode(d.weatherCode)} · ${formatTemp(d.highF)} / ${formatTemp(d.lowF)} · ${chance(d.precipChance)}`,
       );
     }
   }
