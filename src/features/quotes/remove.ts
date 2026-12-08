@@ -4,7 +4,7 @@ import type { Quote, QuoteStore } from './store.js';
 export const NEEDS_PERMISSION = 'You need the Manage Messages permission to remove quotes.';
 
 export type RemovalOutcome =
-  'no-permission' | 'not-found' | 'removed' | 'already-removed' | 'not-removed';
+  'no-permission' | 'not-found' | 'removed' | 'already-removed' | 'not-removed' | 'failed';
 
 /** The text shown to the moderator for each way the removal flow can end. */
 export function removalMessage(outcome: RemovalOutcome, number: number): string {
@@ -19,6 +19,8 @@ export function removalMessage(outcome: RemovalOutcome, number: number): string 
       return `Quote #${number} was already removed.`;
     case 'not-removed':
       return `Quote #${number} was not removed.`;
+    case 'failed':
+      return `Something went wrong. Quote #${number} was not removed.`;
   }
 }
 

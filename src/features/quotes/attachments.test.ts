@@ -16,6 +16,7 @@ beforeEach(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'clyde-att-'));
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   await rm(dataDir, { recursive: true, force: true });
 });
 
@@ -41,6 +42,9 @@ const bytes =
   (...n: number[]) =>
   () =>
     new Response(new Uint8Array(n));
+/** Silences and records console.error for a test that hits a failure path. */
+const spyErrors = () => vi.spyOn(console, 'error').mockImplementation(() => undefined);
+const logged = (spy: ReturnType<typeof spyErrors>) => spy.mock.calls.map((c) => c.join(' '));
 const exists = (p: string) =>
   stat(p).then(
     () => true,
@@ -139,6 +143,7 @@ describe('storeAttachments', () => {
   });
 
   it('skips an image whose declared size is over the limit, without fetching', async () => {
+    const errors = spyErrors();
     const fetchMock = fakeFetch({});
     const r = await storeAttachments(
       { fetch: fetchMock as unknown as typeof fetch, dataDir },
@@ -150,6 +155,9 @@ describe('storeAttachments', () => {
       failedImages: 1,
     });
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(logged(errors)).toEqual([
+      expect.stringMatching(/position 0 .*declared size 10485761 bytes is over the limit/),
+    ]);
   });
 
   it('rejects a body larger than the limit even when the declared size is 0, and leaves no file behind', async () => {
@@ -163,6 +171,7 @@ describe('storeAttachments', () => {
         else controller.enqueue(chunk);
       },
     });
+    const errors = spyErrors();
     const fetchMock = fakeFetch({ 'https://cdn.test/a.png': () => new Response(body) });
     const r = await storeAttachments(
       { fetch: fetchMock as unknown as typeof fetch, dataDir },
@@ -177,6 +186,7 @@ describe('storeAttachments', () => {
     expect(left).toEqual([]);
     // It stopped reading shortly after the limit rather than draining the body.
     expect(sent).toBeLessThanOrEqual(MAX_IMAGE_BYTES + 3 * chunk.length);
+    expect(logged(errors)).toEqual([expect.stringMatching(/position 0 .*over the limit/)]);
   });
 
   it('accepts a body of exactly the limit', async () => {
@@ -193,6 +203,7 @@ describe('storeAttachments', () => {
   });
 
   it('counts a 404 and a rejected fetch as failed images and still returns the others', async () => {
+    spyErrors();
     const fetchMock = fakeFetch({
       'https://cdn.test/404.png': () => new Response('no', { status: 404 }),
       'https://cdn.test/boom.png': () => Promise.reject(new Error('network down')),
@@ -213,6 +224,7 @@ describe('storeAttachments', () => {
   });
 
   it('a failed image does not use up one of the 4 slots', async () => {
+    spyErrors();
     const routes: Record<string, Responder> = {
       'https://cdn.test/0.png': () => new Response('x', { status: 500 }),
     };
@@ -229,6 +241,62 @@ describe('storeAttachments', () => {
     );
     expect(r.failedImages).toBe(1);
     expect(r.attachments.filter((a) => a.storedPath !== null)).toHaveLength(4);
+  });
+
+  it('logs each failure with its position and reason, but never the signed query string', async () => {
+    const errors = spyErrors();
+    const fetchMock = fakeFetch({
+      'https://cdn.test/att/404.png?ex=1&hm=SECRET': () => new Response('no', { status: 404 }),
+      'https://cdn.test/att/boom.png?ex=1&hm=SECRET': () =>
+        Promise.reject(new Error('network down')),
+      'https://cdn.test/att/ok.png?ex=1&hm=SECRET': bytes(7),
+    });
+    await storeAttachments(
+      { fetch: fetchMock as unknown as typeof fetch, dataDir },
+      [
+        f({ url: 'https://cdn.test/att/404.png?ex=1&hm=SECRET' }),
+        f({ url: 'https://cdn.test/att/ok.png?ex=1&hm=SECRET' }),
+        f({ url: 'https://cdn.test/att/boom.png?ex=1&hm=SECRET' }),
+      ],
+      'attachments/g/m',
+    );
+    const lines = logged(errors);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/position 0 .*cdn\.test\/att\/404\.png.*HTTP 404/);
+    expect(lines[1]).toMatch(/position 2 .*cdn\.test\/att\/boom\.png.*network down/);
+    for (const line of lines) {
+      expect(line).not.toContain('SECRET');
+      expect(line).not.toContain('?');
+    }
+  });
+
+  it('counts and logs an image that cannot be written to disk', async () => {
+    const errors = spyErrors();
+    await writeFile(join(dataDir, 'attachments'), 'not a folder');
+    const fetchMock = fakeFetch({ 'https://cdn.test/a.png': bytes(1) });
+    const r = await storeAttachments(
+      { fetch: fetchMock as unknown as typeof fetch, dataDir },
+      [f()],
+      'attachments/g/m',
+    );
+    expect(r.failedImages).toBe(1);
+    expect(r.attachments[0]).toEqual(expect.objectContaining({ kind: 'image', storedPath: null }));
+    expect(logged(errors)).toEqual([
+      expect.stringMatching(/position 0 .*cdn\.test\/a\.png.*E[A-Z]+/),
+    ]);
+  });
+
+  it('logs nothing when every image is stored', async () => {
+    const errors = spyErrors();
+    await storeAttachments(
+      {
+        fetch: fakeFetch({ 'https://cdn.test/a.png': bytes(1) }) as unknown as typeof fetch,
+        dataDir,
+      },
+      [f()],
+      'attachments/g/m',
+    );
+    expect(errors).not.toHaveBeenCalled();
   });
 
   it('never uses the uploaded name on disk', async () => {

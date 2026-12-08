@@ -54,13 +54,29 @@ export function attachmentDir(guildId: string, messageId: string): string {
   return `attachments/${guildId}/${messageId}`;
 }
 
-/** Reads the body while counting bytes; returns null on any failure or overrun. */
-async function download(fetchFn: FetchFn, url: string): Promise<Buffer | null> {
+type Download = { data: Buffer } | { error: string };
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Host and path of a URL, for logs. The query string is left out: Discord signs it. */
+function safeLocation(url: string): string {
+  try {
+    const { host, pathname } = new URL(url);
+    return `${host}${pathname}`;
+  } catch {
+    return 'an invalid URL';
+  }
+}
+
+/** Reads the body while counting bytes; returns the reason on any failure or overrun. */
+async function download(fetchFn: FetchFn, url: string): Promise<Download> {
   try {
     const res = await fetchFn(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!res.ok || !res.body) {
       await res.body?.cancel().catch(() => undefined);
-      return null;
+      return { error: res.ok ? 'empty response body' : `HTTP ${res.status}` };
     }
     const reader: ReadableStreamDefaultReader<Uint8Array> = res.body.getReader();
     const chunks: Uint8Array[] = [];
@@ -71,13 +87,13 @@ async function download(fetchFn: FetchFn, url: string): Promise<Buffer | null> {
       total += value.byteLength;
       if (total > MAX_IMAGE_BYTES) {
         await reader.cancel().catch(() => undefined);
-        return null;
+        return { error: `body is over the limit of ${MAX_IMAGE_BYTES} bytes` };
       }
       chunks.push(value);
     }
-    return Buffer.concat(chunks);
-  } catch {
-    return null;
+    return { data: Buffer.concat(chunks) };
+  } catch (error) {
+    return { error: errorMessage(error) };
   }
 }
 
@@ -106,29 +122,33 @@ export async function storeAttachments(
       attachments.push(notStored);
       continue;
     }
-    if (file.size > MAX_IMAGE_BYTES) {
+    const fail = (reason: string): void => {
+      console.error(
+        `Could not save the image at position ${position} (${safeLocation(file.url)}): ${reason}`,
+      );
       failedImages++;
       attachments.push(notStored);
+    };
+    if (file.size > MAX_IMAGE_BYTES) {
+      fail(`declared size ${file.size} bytes is over the limit of ${MAX_IMAGE_BYTES} bytes`);
       continue;
     }
-    const data = await download(deps.fetch, file.url);
-    const storedPath = `${relDir}/${position}.${ext}`;
-    if (data !== null) {
-      try {
-        await mkdir(join(deps.dataDir, relDir), { recursive: true });
-        await writeFile(join(deps.dataDir, storedPath), data);
-      } catch {
-        await rm(join(deps.dataDir, storedPath), { force: true }).catch(() => undefined);
-        failedImages++;
-        attachments.push(notStored);
-        continue;
-      }
-      stored++;
-      attachments.push({ ...base, size: data.byteLength, kind: 'image', storedPath });
-    } else {
-      failedImages++;
-      attachments.push(notStored);
+    const result = await download(deps.fetch, file.url);
+    if ('error' in result) {
+      fail(result.error);
+      continue;
     }
+    const storedPath = `${relDir}/${position}.${ext}`;
+    try {
+      await mkdir(join(deps.dataDir, relDir), { recursive: true });
+      await writeFile(join(deps.dataDir, storedPath), result.data);
+    } catch (error) {
+      await rm(join(deps.dataDir, storedPath), { force: true }).catch(() => undefined);
+      fail(errorMessage(error));
+      continue;
+    }
+    stored++;
+    attachments.push({ ...base, size: result.data.byteLength, kind: 'image', storedPath });
   }
   return { attachments, failedImages };
 }

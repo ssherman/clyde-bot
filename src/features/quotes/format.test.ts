@@ -111,6 +111,35 @@ describe('formatQuote', () => {
     expect(v.imagePaths).toEqual(['attachments/g/m/0.png']);
   });
 
+  it('escapes markdown in displayed file names', () => {
+    const v = formatQuote(
+      {
+        ...QUOTE,
+        attachments: [
+          {
+            position: 0,
+            kind: 'file',
+            filename: '**bold**_x_.txt',
+            contentType: 'text/plain',
+            size: 1,
+            storedPath: null,
+          },
+          {
+            position: 1,
+            kind: 'image',
+            filename: '||spoiler|| `sticker`.png',
+            contentType: 'image/png',
+            size: 1,
+            storedPath: null,
+          },
+        ],
+      },
+      { authorInGuild: true },
+    );
+    expect(v.body).toContain('📎 \\*\\*bold\\*\\*\\_x\\_.txt\n');
+    expect(v.body).toContain('🖼️ \\|\\|spoiler\\|\\| \\`sticker\\`.png (not saved)');
+  });
+
   it('leaves mentions in the text untouched and exports a no-ping policy', () => {
     expect(
       formatQuote({ ...QUOTE, content: '@everyone <@99> hi' }, { authorInGuild: true }).body,

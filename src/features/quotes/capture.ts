@@ -7,7 +7,7 @@ import {
 } from './attachments.js';
 import type { Quote, QuoteStore } from './store.js';
 
-const VARIATION_SELECTOR = /️/g;
+const VARIATION_SELECTOR = /\uFE0F/g;
 const CUSTOM_FORM = /^<a?:([^:>]+):\d+>$/;
 
 function stripVariation(text: string): string {
@@ -114,14 +114,19 @@ export function createQuoteCapturer(deps: {
   };
 }
 
+/**
+ * Options for the "Saved" reply. `failIfNotExists: false` sends it as a plain message if the
+ * quoted message was deleted while it was being saved.
+ */
 export function savedReplyOptions(result: Extract<CaptureResult, { status: 'saved' }>): {
   content: string;
   allowedMentions: { parse: []; repliedUser: false };
+  failIfNotExists: false;
 } {
   let content = `Saved as quote #${result.quote.number}.`;
   if (result.failedImages > 0) {
     const noun = result.failedImages === 1 ? 'image' : 'images';
     content += ` ${result.failedImages} ${noun} could not be saved.`;
   }
-  return { content, allowedMentions: { parse: [], repliedUser: false } };
+  return { content, allowedMentions: { parse: [], repliedUser: false }, failIfNotExists: false };
 }

@@ -154,6 +154,7 @@ describe('createQuoteCapturer', () => {
   });
 
   it('still saves when an image fails, and reports the count', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const bad = 'https://cdn.test/bad.png';
     const files = [png(), png(bad)];
     const result = await capturer(fakeFetch([bad]))(msg({ files }), 'u');
@@ -164,6 +165,8 @@ describe('createQuoteCapturer', () => {
       'attachments/100/500/0.png',
       null,
     ]);
+    expect(errors).toHaveBeenCalledOnce();
+    errors.mockRestore();
   });
 
   it('can capture the same message again after a failed attempt', async () => {
@@ -197,6 +200,7 @@ describe('savedReplyOptions', () => {
     expect(savedReplyOptions(saved(124, 0))).toEqual({
       content: 'Saved as quote #124.',
       allowedMentions: { parse: [], repliedUser: false },
+      failIfNotExists: false,
     });
     expect(savedReplyOptions(saved(124, 1)).content).toBe(
       'Saved as quote #124. 1 image could not be saved.',

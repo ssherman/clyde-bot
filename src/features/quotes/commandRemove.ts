@@ -69,6 +69,8 @@ export function createRemoveCommand(getStore: (ctx: AppContext) => QuoteStore): 
         return;
       }
 
+      // Acknowledge now: the member lookup and image upload below can outlast Discord's 3 seconds.
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const authorInGuild = await guild.members
         .fetch(quote.authorId)
         .then(() => true)
@@ -88,14 +90,8 @@ export function createRemoveCommand(getStore: (ctx: AppContext) => QuoteStore): 
           .setLabel('Cancel')
           .setStyle(ButtonStyle.Secondary),
       );
-      const response = await interaction.reply({
-        ...preview,
-        components: [buttons],
-        flags: MessageFlags.Ephemeral,
-        withResponse: true,
-      });
-      const message = response.resource?.message;
-      if (!message) return;
+      // The deferral already made the reply ephemeral; editReply keeps it that way.
+      const message = await interaction.editReply({ ...preview, components: [buttons] });
 
       let choice;
       try {
@@ -118,8 +114,18 @@ export function createRemoveCommand(getStore: (ctx: AppContext) => QuoteStore): 
 
       let outcome: RemovalOutcome = 'not-removed';
       if (choice.customId === CONFIRM_ID) {
-        const removed = await removeQuote({ store, dataDir: ctx.config.dataDir }, guild.id, number);
-        outcome = removed ? 'removed' : 'already-removed';
+        try {
+          const removed = await removeQuote(
+            { store, dataDir: ctx.config.dataDir },
+            guild.id,
+            number,
+          );
+          outcome = removed ? 'removed' : 'already-removed';
+        } catch (error) {
+          // The click must still be answered, so report the failure on the message.
+          console.error(`Failed to remove quote #${number} in guild ${guild.id}:`, error);
+          outcome = 'failed';
+        }
       }
       await choice.update({
         content: removalMessage(outcome, number),

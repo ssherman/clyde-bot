@@ -73,7 +73,10 @@ export function createQuoteCommand(getStore: (ctx: AppContext) => QuoteStore): C
         });
         return;
       }
-      const channel = interaction.channel;
+      // An uncached thread leaves interaction.channel null; fetch it so it still counts as its parent.
+      const channel =
+        interaction.channel ??
+        (await interaction.client.channels.fetch(interaction.channelId).catch(() => null));
       const scopeChannelId = channel ? resolveScopeChannelId(channel) : interaction.channelId;
       const selection = selectQuote(getStore(ctx), ctx.config.quoteScope, {
         guildId: guild.id,
@@ -89,13 +92,15 @@ export function createQuoteCommand(getStore: (ctx: AppContext) => QuoteStore): C
         });
         return;
       }
+      // Acknowledge now: the member lookup and image upload below can outlast Discord's 3 seconds.
+      await interaction.deferReply();
       const { quote } = selection;
       const authorInGuild = await guild.members
         .fetch(quote.authorId)
         .then(() => true)
         .catch(() => false);
       const view = formatQuote(quote, { authorInGuild });
-      await interaction.reply(buildQuoteReply(view, quote, ctx.config.dataDir));
+      await interaction.editReply(buildQuoteReply(view, quote, ctx.config.dataDir));
     },
   };
 }

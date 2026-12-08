@@ -107,5 +107,6 @@ describe('removalMessage', () => {
     expect(removalMessage('removed', 124)).toBe('Removed quote #124.');
     expect(removalMessage('already-removed', 124)).toBe('Quote #124 was already removed.');
     expect(removalMessage('not-removed', 124)).toBe('Quote #124 was not removed.');
+    expect(removalMessage('failed', 124)).toBe('Something went wrong. Quote #124 was not removed.');
   });
 });

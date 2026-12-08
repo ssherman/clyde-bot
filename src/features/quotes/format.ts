@@ -37,8 +37,8 @@ export function formatQuote(quote: Quote, opts: { authorInGuild: boolean }): Quo
   const fileLines: string[] = [];
   for (const a of quote.attachments) {
     if (a.kind === 'image' && a.storedPath !== null) imagePaths.push(a.storedPath);
-    else if (a.kind === 'image') fileLines.push(`🖼️ ${a.filename} (not saved)`);
-    else fileLines.push(`📎 ${a.filename}`);
+    else if (a.kind === 'image') fileLines.push(`🖼️ ${escapeMarkdown(a.filename)} (not saved)`);
+    else fileLines.push(`📎 ${escapeMarkdown(a.filename)}`);
   }
 
   const author = opts.authorInGuild ? `<@${quote.authorId}>` : escapeMarkdown(quote.authorName);

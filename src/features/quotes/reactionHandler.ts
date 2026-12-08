@@ -47,14 +47,16 @@ export function registerReactionHandler(client: Client, ctx: AppContext, store: 
   });
 
   async function onReaction(
-    partialReaction: MessageReaction | PartialMessageReaction,
+    reaction: MessageReaction | PartialMessageReaction,
     user: User | PartialUser,
   ): Promise<void> {
     try {
       if (user.bot || user.id === client.user?.id) return;
-      const reaction = partialReaction.partial ? await partialReaction.fetch() : partialReaction;
+      // The emoji is known even on a partial reaction, so unrelated reactions cost no request.
       if (!matchesQuoteEmoji(ctx.config.quoteEmoji, reaction.emoji)) return;
-      const message = reaction.message.partial ? await reaction.message.fetch() : reaction.message;
+      // Always fetch from the API: without the GuildMessages intent a cached message never sees
+      // edits or deletes, and its signed attachment URLs expire.
+      const message = await reaction.message.fetch(true);
       if (message.guildId === null) return;
 
       const member =
@@ -73,7 +75,15 @@ export function registerReactionHandler(client: Client, ctx: AppContext, store: 
       };
 
       const result = await capture(quotable, user.id);
-      if (result.status === 'saved') await message.reply(savedReplyOptions(result));
+      if (result.status !== 'saved') return;
+      try {
+        await message.reply(savedReplyOptions(result));
+      } catch (error) {
+        console.error(
+          `Saved quote #${result.quote.number} in guild ${quotable.guildId}, but the reply failed:`,
+          error,
+        );
+      }
     } catch (error) {
       console.error('Failed to handle quote reaction:', error);
     }
