@@ -1,0 +1,10 @@
+services:
+  clyde-bot:
+    build: .
+    env_file: .env
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+    environment:
+      # Overrides DATA_DIR from .env, which is a host path; the container's volume is /data.
+      DATA_DIR: /data
