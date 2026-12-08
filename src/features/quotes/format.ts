@@ -14,6 +14,12 @@ export const NO_MENTIONS: { parse: [] } = { parse: [] };
 /** Discord's embed description limit. */
 const MAX_BODY = 4096;
 const SEPARATOR = '\n\n';
+/**
+ * Longest file name shown in a quote. A message can carry ten attachments with 255-character
+ * names, which escaped would overflow MAX_BODY on their own; at this length the file lines and
+ * attribution always leave room for the quoted text.
+ */
+const MAX_FILE_NAME = 60;
 
 export function jumpLink(quote: Pick<Quote, 'guildId' | 'channelId' | 'messageId'>): string {
   return `https://discord.com/channels/${quote.guildId}/${quote.channelId}/${quote.messageId}`;
@@ -37,8 +43,10 @@ export function formatQuote(quote: Quote, opts: { authorInGuild: boolean }): Quo
   const fileLines: string[] = [];
   for (const a of quote.attachments) {
     if (a.kind === 'image' && a.storedPath !== null) imagePaths.push(a.storedPath);
-    else if (a.kind === 'image') fileLines.push(`🖼️ ${escapeMarkdown(a.filename)} (not saved)`);
-    else fileLines.push(`📎 ${escapeMarkdown(a.filename)}`);
+    else {
+      const name = escapeMarkdown(truncate(a.filename, MAX_FILE_NAME));
+      fileLines.push(a.kind === 'image' ? `🖼️ ${name} (not saved)` : `📎 ${name}`);
+    }
   }
 
   const author = opts.authorInGuild ? `<@${quote.authorId}>` : escapeMarkdown(quote.authorName);

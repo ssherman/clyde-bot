@@ -155,6 +155,45 @@ describe('formatQuote', () => {
     expect(v.body.startsWith('xxx')).toBe(true);
   });
 
+  it('keeps the body within 4096 characters when many attachments have long names', () => {
+    const attachments = Array.from({ length: 10 }, (_, position) => ({
+      position,
+      kind: 'file' as const,
+      filename: `${'_'.repeat(250)}.txt`,
+      contentType: 'text/plain',
+      size: 1,
+      storedPath: null,
+    }));
+    const v = formatQuote(
+      { ...QUOTE, content: 'x'.repeat(5000), attachments },
+      { authorInGuild: true },
+    );
+    expect(v.body.length).toBeLessThanOrEqual(4096);
+    expect(v.body.split('\n').filter((line) => line.startsWith('📎 '))).toHaveLength(10);
+    expect(v.body).toContain('saved by <@s1>');
+    expect(v.body.startsWith('x')).toBe(true);
+  });
+
+  it('shortens a long displayed file name and marks the cut', () => {
+    const v = formatQuote(
+      {
+        ...QUOTE,
+        attachments: [
+          {
+            position: 0,
+            kind: 'file',
+            filename: `${'a'.repeat(200)}.txt`,
+            contentType: 'text/plain',
+            size: 1,
+            storedPath: null,
+          },
+        ],
+      },
+      { authorInGuild: true },
+    );
+    expect(v.body).toContain(`📎 ${'a'.repeat(59)}…\n`);
+  });
+
   it('builds the jump link', () => {
     expect(jumpLink(QUOTE)).toBe('https://discord.com/channels/g/c/m');
   });

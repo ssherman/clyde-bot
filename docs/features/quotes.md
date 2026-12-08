@@ -47,7 +47,7 @@ Both commands work only in servers.
 - `user` (optional, member): pick a random quote written by that member.
 - With neither option, a random quote is chosen. With both, `id` wins and `user` is ignored.
 
-The embed is titled `💬 Quote #<number>`. It holds the quoted text, then a line for each non-image file (file names have Markdown characters escaped, so they show as written), then the attribution: the author (a mention if they are still in the server, otherwise their saved name), the channel, the date, a `jump to message` link and `saved by` with the person who reacted. Stored images appear as a gallery of embeds sharing the jump link. Images whose files are missing on disk are skipped. Nothing in the reply can ping anyone. Long text is cut with `…` to fit the 4096 character embed limit.
+The embed is titled `💬 Quote #<number>`. It holds the quoted text, then a line for each non-image file (file names have Markdown characters escaped, so they show as written, and a name longer than 60 characters is cut with `…`; the full name stays in the database), then the attribution: the author (a mention if they are still in the server, otherwise their saved name), the channel, the date, a `jump to message` link and `saved by` with the person who reacted. Stored images appear as a gallery of embeds sharing the jump link. Images whose files are missing on disk are skipped. Nothing in the reply can ping anyone. Long text is cut with `…` to fit the 4096 character embed limit.
 
 Replies that only the person who ran the command sees:
 
