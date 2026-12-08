@@ -159,4 +159,27 @@ describe('getLocationChoices', () => {
   it('offers nothing when the search fails', async () => {
     expect(await getLocationChoices(fakeFetch({ searchStatus: 500 }), 'Portl')).toEqual([]);
   });
+
+  it('retries "city state" with a comma', async () => {
+    const f = vi.fn<typeof fetch>((input) => {
+      const name = new URL(input as string).searchParams.get('name');
+      return Promise.resolve(json(name === 'portland, me' ? { results: [PORTLAND] } : {}));
+    });
+    expect(await getLocationChoices(f, 'portland me')).toEqual([
+      { name: 'Portland, Maine, US', value: 'place:4975802' },
+    ]);
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives its searches 2.5 seconds in total, to answer within the 3 second limit', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    try {
+      await getLocationChoices(fakeFetch({ results: [PORTLAND] }), 'Portl');
+      expect(timeout.mock.calls.map((c) => c[0])).toEqual([2500]);
+    } finally {
+      timeout.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });

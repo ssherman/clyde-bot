@@ -41,12 +41,16 @@ export class WeatherServiceError extends Error {
 
 const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1';
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
-const TIMEOUT_MS = 5000;
+const DEFAULT_TIMEOUT_MS = 5000;
 const DEFAULT_COUNT = 10;
 
-async function request(fetchFn: FetchFn, url: URL): Promise<Response> {
+async function request(
+  fetchFn: FetchFn,
+  url: URL,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<Response> {
   try {
-    return await fetchFn(url.toString(), { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    return await fetchFn(url.toString(), { signal: AbortSignal.timeout(timeoutMs) });
   } catch (cause) {
     throw new WeatherServiceError('Open-Meteo request failed', { cause });
   }
@@ -111,10 +115,18 @@ function toPlace(raw: unknown): Place {
   };
 }
 
+export interface SearchOptions {
+  count?: number;
+  countryCode?: string;
+  /** Request timeout in milliseconds. Default 5000. */
+  timeoutMs?: number;
+}
+
+/** Rows that cannot be mapped to a Place are skipped; a malformed response still throws. */
 export async function searchPlaces(
   fetchFn: FetchFn,
   query: string,
-  opts: { count?: number; countryCode?: string } = {},
+  opts: SearchOptions = {},
 ): Promise<Place[]> {
   const url = new URL(`${GEOCODING_URL}/search`);
   url.searchParams.set('name', query);
@@ -123,12 +135,20 @@ export async function searchPlaces(
   url.searchParams.set('format', 'json');
   if (opts.countryCode) url.searchParams.set('countryCode', opts.countryCode);
 
-  const res = await request(fetchFn, url);
+  const res = await request(fetchFn, url, opts.timeoutMs);
   if (!res.ok) throw new WeatherServiceError(`Geocoding search failed with HTTP ${res.status}`);
   const body = await readJson(res);
   if (body['results'] === undefined) return [];
   if (!Array.isArray(body['results'])) throw bad('results');
-  return (body['results'] as unknown[]).map(toPlace);
+  const places: Place[] = [];
+  for (const row of body['results'] as unknown[]) {
+    try {
+      places.push(toPlace(row));
+    } catch (error) {
+      if (!(error instanceof WeatherServiceError)) throw error;
+    }
+  }
+  return places;
 }
 
 export async function getPlaceById(fetchFn: FetchFn, id: number): Promise<Place | null> {
@@ -136,7 +156,9 @@ export async function getPlaceById(fetchFn: FetchFn, id: number): Promise<Place 
   url.searchParams.set('id', String(id));
 
   const res = await request(fetchFn, url);
-  if (!res.ok) return null;
+  // Open-Meteo answers an unknown id with 400.
+  if (res.status === 400 || res.status === 404) return null;
+  if (!res.ok) throw new WeatherServiceError(`Place lookup failed with HTTP ${res.status}`);
   return toPlace(await readJson(res));
 }
 

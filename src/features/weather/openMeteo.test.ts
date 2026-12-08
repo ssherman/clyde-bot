@@ -122,11 +122,56 @@ describe('searchPlaces', () => {
     const init = f.mock.calls[0]?.[1];
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
+
+  it('times out after 5 seconds by default and honors timeoutMs', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const f = fakeFetch({ results: [] });
+    await searchPlaces(f, 'x');
+    await searchPlaces(f, 'x', { timeoutMs: 2500 });
+    expect(timeout.mock.calls.map((c) => c[0])).toEqual([5000, 2500]);
+    expect(f.mock.calls[1]?.[1]?.signal).toBe(timeout.mock.results[1]?.value);
+    timeout.mockRestore();
+  });
+
+  it('skips a result row that cannot be mapped and keeps the others', async () => {
+    const good = {
+      id: 1,
+      name: 'Good',
+      latitude: 1,
+      longitude: 2,
+      country_code: 'US',
+      timezone: 'UTC',
+    };
+    const noCountryCode = { id: 2, name: 'Bad', latitude: 1, longitude: 2, timezone: 'UTC' };
+    const places = await searchPlaces(
+      fakeFetch({ results: [good, noCountryCode, 'junk', { ...good, id: 3 }] }),
+      'x',
+    );
+    expect(places.map((p) => p.id)).toEqual([1, 3]);
+  });
+
+  it('throws WeatherServiceError when results is not an array', async () => {
+    await expect(searchPlaces(fakeFetch({ results: 'nope' }), 'x')).rejects.toBeInstanceOf(
+      WeatherServiceError,
+    );
+  });
 });
 
 describe('getPlaceById', () => {
   it('returns null on 404', async () => {
     expect(await getPlaceById(fakeFetch({ error: true }, 404), 1)).toBeNull();
+  });
+
+  it('returns null on 400, which Open-Meteo sends for an unknown id', async () => {
+    expect(await getPlaceById(fakeFetch({ error: true, reason: 'Not found' }, 400), 1)).toBeNull();
+  });
+
+  it('throws WeatherServiceError on any other non-2xx response', async () => {
+    for (const status of [401, 429, 500, 503]) {
+      await expect(getPlaceById(fakeFetch({}, status), 1)).rejects.toBeInstanceOf(
+        WeatherServiceError,
+      );
+    }
   });
 
   it('maps a found place and requests the id', async () => {

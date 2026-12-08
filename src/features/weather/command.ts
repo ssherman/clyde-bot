@@ -10,8 +10,13 @@ import type { AppContext, Command } from '../../core/feature.js';
 import type { FetchFn } from '../../core/http.js';
 import type { TtlCache } from './cache.js';
 import { formatWeather, placeLabel } from './format.js';
-import { WeatherServiceError, fetchForecast, searchPlaces, type Forecast } from './openMeteo.js';
-import { PLACE_VALUE_PREFIX, placeChoiceValue, resolvePlace } from './resolve.js';
+import { WeatherServiceError, fetchForecast, type Forecast } from './openMeteo.js';
+import {
+  PLACE_VALUE_PREFIX,
+  placeChoiceValue,
+  resolvePlace,
+  searchPlacesByName,
+} from './resolve.js';
 
 export const NOT_FOUND = (input: string) => `Couldn't find a location matching "${input}".`;
 export const NOT_FOUND_PLACE = "Couldn't find that location.";
@@ -25,6 +30,8 @@ export type WeatherReply =
 const MAX_INPUT_ECHO = 80;
 const MAX_CHOICE_NAME = 100;
 const MIN_AUTOCOMPLETE_CHARS = 2;
+/** Discord drops an autocomplete answer after 3 seconds; all searches share this budget. */
+const AUTOCOMPLETE_TIMEOUT_MS = 2500;
 const CACHE_TTL_MS = 10 * 60 * 1000;
 
 export { CACHE_TTL_MS };
@@ -64,7 +71,10 @@ export async function getLocationChoices(
   const query = typed.trim();
   if (query.length < MIN_AUTOCOMPLETE_CHARS) return [];
   try {
-    const places = await searchPlaces(fetchFn, query, { count: 10 });
+    const places = await searchPlacesByName(fetchFn, query, {
+      count: 10,
+      timeoutMs: AUTOCOMPLETE_TIMEOUT_MS,
+    });
     return places.map((p) => ({
       name: placeLabel(p).slice(0, MAX_CHOICE_NAME),
       value: placeChoiceValue(p),
