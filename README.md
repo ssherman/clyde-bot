@@ -15,7 +15,7 @@ A self-hosted Discord bot, written in TypeScript with discord.js, that does two 
 
 ## Quick start
 
-You need Docker with Compose and a Discord bot token. Follow [docs/deployment.md](docs/deployment.md) to create the bot, invite it to your server, and start it with `docker compose up -d --build`.
+You need a Discord bot token and either Docker with Compose or a Proxmox host (the deployment guide also covers a minimal container that runs without Docker). Follow [docs/deployment.md](docs/deployment.md) to create the bot, invite it to your server, and start it with `docker compose up -d --build`.
 
 ## Development
 
