@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase } from '../../db/database.js';
-import { NEEDS_PERMISSION, removalMessage, removeQuote } from './remove.js';
+import { NEEDS_PERMISSION, hiddenPreview, removalMessage, removeQuote } from './remove.js';
 import { createQuoteStore, type NewQuote, type QuoteStore } from './store.js';
 
 function quote(overrides: Partial<NewQuote> = {}): NewQuote {
@@ -108,5 +108,13 @@ describe('removalMessage', () => {
     expect(removalMessage('already-removed', 124)).toBe('Quote #124 was already removed.');
     expect(removalMessage('not-removed', 124)).toBe('Quote #124 was not removed.');
     expect(removalMessage('failed', 124)).toBe('Something went wrong. Quote #124 was not removed.');
+  });
+});
+
+describe('hiddenPreview', () => {
+  it('says why the content is missing', () => {
+    expect(hiddenPreview(124)).toBe(
+      "Quote #124 is from a channel you can't see, or one that no longer exists, so its content isn't shown.",
+    );
   });
 });

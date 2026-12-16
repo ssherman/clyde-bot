@@ -21,10 +21,11 @@ src/core/feature.ts           Feature, Command and AppContext types
 src/core/router.ts            interaction routing and error replies
 src/core/client.ts            client creation, command registration
 src/core/http.ts              FetchFn type
+src/core/rateLimit.ts         per-user rate limit shared by commands and reactions
 src/features/index.ts         explicit list of features
 src/features/weather/         /weather (openMeteo, resolve, format, cache, command, index)
 src/features/quotes/          quote book (store, attachments, capture, select, format, remove,
-                              reactionHandler, commandQuote, commandRemove, index)
+                              reactionHandler, commandAccess, commandQuote, commandRemove, index)
 docs/                         architecture.md, deployment.md, features/<feature>.md
 scripts/deploy-lxc.sh         build and install/update the bot in an Alpine LXC container
 deploy/lxc/clyde-bot.initd    OpenRC service file that script installs
@@ -42,6 +43,8 @@ Tests sit beside the code as `<name>.test.ts`. Design and plan documents are in 
 - Tests never touch the network or Discord. Fake `fetch` by passing a function in, use `openDatabase(':memory:')` for databases, and use a directory from `fs.mkdtemp` (removed afterwards) for files.
 - Every message that contains quoted or user-supplied text sets `allowedMentions: { parse: [] }`. In the quotes feature this is the `NO_MENTIONS` constant in `src/features/quotes/format.ts`.
 - All quote data is keyed by guild id.
+- Never show a stored quote without `checkVisibility` from `src/features/quotes/commandAccess.ts`. It keeps quotes from private channels and threads out of places where people couldn't read the original.
+- Anything a user can trigger outside a slash command calls `ctx.rateLimiter.take(userId)` before doing work. The router already does this for commands.
 - Temperatures read `72°F (22°C)`: Fahrenheit first, both rounded to whole numbers. Wind is in mph. Weather replies carry the footer `Weather data by Open-Meteo.com`.
 - Settings come only from environment variables, parsed in `src/config.ts` and documented in `.env.example`.
 

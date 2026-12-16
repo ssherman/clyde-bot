@@ -37,6 +37,8 @@ export interface QuoteFilter {
   guildId: string;
   scopeChannelId?: string;
   authorId?: string;
+  /** Source channels and threads to leave out. */
+  excludeChannelIds?: string[];
 }
 
 export interface QuoteStore {
@@ -84,6 +86,7 @@ export function createQuoteStore(db: Db): QuoteStore {
      WHERE guild_id = @guildId
        AND (@scopeChannelId IS NULL OR scope_channel_id = @scopeChannelId)
        AND (@authorId IS NULL OR author_id = @authorId)
+       AND channel_id NOT IN (SELECT value FROM json_each(@excludeChannelIds))
      ORDER BY RANDOM() LIMIT 1`,
   );
   const bumpCounter = db.prepare(
@@ -175,6 +178,7 @@ export function createQuoteStore(db: Db): QuoteStore {
           guildId: filter.guildId,
           scopeChannelId: filter.scopeChannelId ?? null,
           authorId: filter.authorId ?? null,
+          excludeChannelIds: JSON.stringify(filter.excludeChannelIds ?? []),
         }) as QuoteRow | undefined,
       );
     },

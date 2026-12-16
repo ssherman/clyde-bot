@@ -1,6 +1,7 @@
 import { MessageFlags } from 'discord.js';
 import type { Interaction } from 'discord.js';
 import type { AppContext, Command, Feature } from './feature.js';
+import { rateLimitMessage } from './rateLimit.js';
 
 export const GENERIC_ERROR = 'Something went wrong. Please try again.';
 
@@ -20,6 +21,14 @@ export function createInteractionHandler(
       if (interaction.isChatInputCommand()) {
         const command = commands.get(interaction.commandName);
         if (!command) return;
+        const waitMs = command.rateLimitExempt ? 0 : ctx.rateLimiter.take(interaction.user.id);
+        if (waitMs > 0) {
+          await interaction.reply({
+            content: rateLimitMessage(waitMs),
+            flags: MessageFlags.Ephemeral,
+          });
+          return;
+        }
         try {
           await command.execute(interaction, ctx);
         } catch (error) {

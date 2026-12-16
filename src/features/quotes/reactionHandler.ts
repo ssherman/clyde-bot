@@ -54,6 +54,9 @@ export function registerReactionHandler(client: Client, ctx: AppContext, store: 
       if (user.bot || user.id === client.user?.id) return;
       // The emoji is known even on a partial reaction, so unrelated reactions cost no request.
       if (!matchesQuoteEmoji(ctx.config.quoteEmoji, reaction.emoji)) return;
+      // Counted before any request, so a flood of reactions stays cheap. Refusals are silent: a
+      // reaction can't be answered privately.
+      if (ctx.rateLimiter.take(user.id) > 0) return;
       // Always fetch from the API: without the GuildMessages intent a cached message never sees
       // edits or deletes, and its signed attachment URLs expire.
       const message = await reaction.message.fetch(true);

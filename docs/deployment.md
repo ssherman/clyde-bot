@@ -41,7 +41,7 @@ mkdir data && sudo chown 1000:1000 data
 docker compose up -d --build
 ```
 
-The container runs as uid 1000, so the `data` folder must be owned by that user. The folder holds the database and stored images and is mounted at `/data` in the container. The other settings (`QUOTE_EMOJI`, `QUOTE_SCOPE`) are in `.env.example`; `DATA_DIR` in `.env` is ignored by the container, because `compose.yaml` fixes it to `/data`.
+The container runs as uid 1000, so the `data` folder must be owned by that user. The folder holds the database and stored images and is mounted at `/data` in the container. The other settings (`QUOTE_EMOJI`, `QUOTE_SCOPE`, `RATE_LIMIT_ACTIONS`, `RATE_LIMIT_SECONDS`) are in `.env.example`; `DATA_DIR` in `.env` is ignored by the container, because `compose.yaml` fixes it to `/data`.
 
 When the bot is ready it registers its slash commands with Discord. They can take a few minutes to appear the first time.
 

@@ -10,10 +10,11 @@ import {
   type ChatInputCommandInteraction,
 } from 'discord.js';
 import type { AppContext, Command } from '../../core/feature.js';
+import { checkVisibility } from './commandAccess.js';
 import { buildQuoteReply } from './commandQuote.js';
 import { NO_MENTIONS, formatQuote } from './format.js';
-import { removalMessage, removeQuote, type RemovalOutcome } from './remove.js';
-import type { QuoteStore } from './store.js';
+import { hiddenPreview, removalMessage, removeQuote, type RemovalOutcome } from './remove.js';
+import type { Quote, QuoteStore } from './store.js';
 
 const CONFIRM_ID = 'quote-remove:confirm';
 const CANCEL_ID = 'quote-remove:cancel';
@@ -32,7 +33,25 @@ export function createRemoveCommand(getStore: (ctx: AppContext) => QuoteStore): 
     });
   }
 
+  async function previewFor(
+    interaction: ChatInputCommandInteraction<'cached'>,
+    quote: Quote,
+    dataDir: string,
+  ) {
+    const { guild, member, channel } = interaction;
+    if ((await checkVisibility({ guild, member, here: channel }, quote)) === 'hidden') {
+      return { content: hiddenPreview(quote.number), allowedMentions: NO_MENTIONS };
+    }
+    const authorInGuild = await guild.members
+      .fetch(quote.authorId)
+      .then(() => true)
+      .catch(() => false);
+    return buildQuoteReply(formatQuote(quote, { authorInGuild }), quote, dataDir);
+  }
+
   return {
+    // Already limited to moderators, who may need to remove many quotes in a row.
+    rateLimitExempt: true,
     data: new SlashCommandBuilder()
       .setName('quote-remove')
       .setDescription('Remove a saved quote')
@@ -48,9 +67,8 @@ export function createRemoveCommand(getStore: (ctx: AppContext) => QuoteStore): 
       .toJSON(),
 
     async execute(interaction: ChatInputCommandInteraction, ctx: AppContext) {
-      const guild = interaction.guild;
       const number = interaction.options.getInteger('id', true);
-      if (!interaction.inGuild() || !guild) {
+      if (!interaction.inCachedGuild()) {
         await interaction.reply({
           content: 'This command only works in a server.',
           flags: MessageFlags.Ephemeral,
@@ -58,7 +76,8 @@ export function createRemoveCommand(getStore: (ctx: AppContext) => QuoteStore): 
         });
         return;
       }
-      if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)) {
+      const { guild } = interaction;
+      if (!interaction.memberPermissions.has(PermissionFlagsBits.ManageMessages)) {
         await say(interaction, 'no-permission', number);
         return;
       }
@@ -71,15 +90,7 @@ export function createRemoveCommand(getStore: (ctx: AppContext) => QuoteStore): 
 
       // Acknowledge now: the member lookup and image upload below can outlast Discord's 3 seconds.
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      const authorInGuild = await guild.members
-        .fetch(quote.authorId)
-        .then(() => true)
-        .catch(() => false);
-      const preview = buildQuoteReply(
-        formatQuote(quote, { authorInGuild }),
-        quote,
-        ctx.config.dataDir,
-      );
+      const preview = await previewFor(interaction, quote, ctx.config.dataDir);
       const buttons = new ActionRowBuilder<ButtonBuilder>().addComponents(
         new ButtonBuilder()
           .setCustomId(CONFIRM_ID)
