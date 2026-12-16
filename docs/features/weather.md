@@ -40,7 +40,9 @@ Private error cases: these are shown only to the person who ran the command, as 
 - No place matches: `Couldn't find a location matching "<input>".` The input is cut to 80 characters. If the value was a `place:` value, the message is `Couldn't find that location.` An unknown place id counts as no match: Open-Meteo answers it with HTTP 400 or 404.
 - Open-Meteo fails, times out or returns an unusable response (including any other HTTP error from the lookup by id): `The weather service is unavailable right now. Please try again in a minute.` A single place in a search result that is missing required fields is skipped; the other results are still used.
 
-Any other unexpected error is handled by the shared command router, which sends a generic ephemeral error.
+Any other unexpected error is handled by the shared command router. Because the command was already acknowledged publicly, its generic error message is public too.
+
+Each `/weather` counts towards the per-person rate limit shared with the quotes feature (default 5 actions in 30 seconds, set by `RATE_LIMIT_ACTIONS` and `RATE_LIMIT_SECONDS`). Over the limit, only the person asking sees `You're doing that too fast. Try again in <n> seconds.` Autocomplete suggestions are not counted.
 
 Caching: forecasts are kept in memory for 10 minutes, keyed by the place's latitude and longitude. A repeat request for the same place within 10 minutes makes no forecast call. The cache is lost when the bot restarts. Place lookups are not cached.
 

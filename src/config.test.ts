@@ -8,6 +8,8 @@ describe('loadConfig', () => {
       quoteEmoji: '💬',
       quoteScope: 'channel',
       dataDir: './data',
+      rateLimitActions: 5,
+      rateLimitSeconds: 30,
     });
   });
 
@@ -32,5 +34,24 @@ describe('loadConfig', () => {
 
   it('treats blank optional values as unset', () => {
     expect(loadConfig({ DISCORD_TOKEN: 't', QUOTE_EMOJI: '' }).quoteEmoji).toBe('💬');
+  });
+
+  it('reads the rate limit, where 0 actions turns it off', () => {
+    const c = loadConfig({
+      DISCORD_TOKEN: 't',
+      RATE_LIMIT_ACTIONS: '0',
+      RATE_LIMIT_SECONDS: ' 60 ',
+    });
+    expect(c).toMatchObject({ rateLimitActions: 0, rateLimitSeconds: 60 });
+  });
+
+  it.each([
+    ['RATE_LIMIT_ACTIONS', '-1'],
+    ['RATE_LIMIT_ACTIONS', 'five'],
+    ['RATE_LIMIT_SECONDS', '0'],
+    ['RATE_LIMIT_SECONDS', '1.5'],
+  ])('rejects %s=%s', (key, value) => {
+    expect(() => loadConfig({ DISCORD_TOKEN: 't', [key]: value })).toThrow(ConfigError);
+    expect(() => loadConfig({ DISCORD_TOKEN: 't', [key]: value })).toThrow(key);
   });
 });

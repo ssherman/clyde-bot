@@ -10,6 +10,7 @@ import {
 } from 'discord.js';
 import type { AppContext, Command } from '../../core/feature.js';
 import { resolveScopeChannelId } from './capture.js';
+import { checkVisibility } from './commandAccess.js';
 import { NO_MENTIONS, formatQuote, jumpLink, type QuoteView } from './format.js';
 import { selectQuote } from './select.js';
 import type { Quote, QuoteStore } from './store.js';
@@ -64,8 +65,7 @@ export function createQuoteCommand(getStore: (ctx: AppContext) => QuoteStore): C
       .toJSON(),
 
     async execute(interaction: ChatInputCommandInteraction, ctx: AppContext) {
-      const guild = interaction.guild;
-      if (!interaction.inGuild() || !guild) {
+      if (!interaction.inCachedGuild()) {
         await interaction.reply({
           content: 'This command only works in a server.',
           flags: MessageFlags.Ephemeral,
@@ -73,28 +73,51 @@ export function createQuoteCommand(getStore: (ctx: AppContext) => QuoteStore): C
         });
         return;
       }
+      const { guild, member } = interaction;
       // An uncached thread leaves interaction.channel null; fetch it so it still counts as its parent.
       const channel =
         interaction.channel ??
-        (await interaction.client.channels.fetch(interaction.channelId).catch(() => null));
+        (await guild.channels.fetch(interaction.channelId).catch(() => null));
+      const number = interaction.options.getInteger('id') ?? undefined;
+      const random = number === undefined;
+      // A random pick is always public, and may have to look up several threads before it finds a
+      // quote it can show, so acknowledge it first. A numbered quote needs at most two lookups, and
+      // they decide whether the reply is public.
+      if (random) await interaction.deferReply();
       const scopeChannelId = channel ? resolveScopeChannelId(channel) : interaction.channelId;
-      const selection = selectQuote(getStore(ctx), ctx.config.quoteScope, {
-        guildId: guild.id,
-        scopeChannelId,
-        userId: interaction.options.getUser('user')?.id,
-        number: interaction.options.getInteger('id') ?? undefined,
-      });
+      const selection = await selectQuote(
+        getStore(ctx),
+        ctx.config.quoteScope,
+        {
+          guildId: guild.id,
+          scopeChannelId,
+          userId: interaction.options.getUser('user')?.id,
+          number,
+        },
+        (quote) => checkVisibility({ guild, member, here: channel }, quote, { publicOnly: random }),
+      );
       if (selection.kind === 'none') {
-        await interaction.reply({
+        const message = {
           content: selection.message,
           flags: MessageFlags.Ephemeral,
           allowedMentions: NO_MENTIONS,
-        });
+        } as const;
+        if (random) {
+          // The public placeholder can't be made private, so replace it with a private follow-up.
+          await interaction.deleteReply();
+          await interaction.followUp(message);
+        } else {
+          await interaction.reply(message);
+        }
         return;
       }
-      // Acknowledge now: the member lookup and image upload below can outlast Discord's 3 seconds.
-      await interaction.deferReply();
-      const { quote } = selection;
+      const { quote, audience } = selection;
+      if (!random) {
+        // Acknowledge now: the member lookup and image upload can outlast Discord's 3 seconds.
+        await interaction.deferReply(
+          audience === 'caller' ? { flags: MessageFlags.Ephemeral } : undefined,
+        );
+      }
       const authorInGuild = await guild.members
         .fetch(quote.authorId)
         .then(() => true)

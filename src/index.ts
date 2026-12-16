@@ -3,6 +3,7 @@ import { Events } from 'discord.js';
 import { ConfigError, loadConfig } from './config.js';
 import { collectCommandData, createClient, registerCommands } from './core/client.js';
 import type { AppContext } from './core/feature.js';
+import { createRateLimiter } from './core/rateLimit.js';
 import { createInteractionHandler } from './core/router.js';
 import { openDatabase } from './db/database.js';
 import { features } from './features/index.js';
@@ -28,7 +29,11 @@ async function main(): Promise<void> {
   }
 
   const db = openDatabase(join(config.dataDir, 'clyde.db'));
-  const ctx: AppContext = { config, db, fetch };
+  const rateLimiter = createRateLimiter({
+    max: config.rateLimitActions,
+    windowMs: config.rateLimitSeconds * 1000,
+  });
+  const ctx: AppContext = { config, db, fetch, rateLimiter };
   const client = createClient();
 
   for (const feature of features) {

@@ -1,6 +1,7 @@
 import { MessageFlags } from 'discord.js';
 import type { Interaction } from 'discord.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadConfig } from '../config.js';
 import { openDatabase } from '../db/database.js';
 import type { AppContext, Command, Feature } from './feature.js';
 import { GENERIC_ERROR, createInteractionHandler } from './router.js';
@@ -22,6 +23,7 @@ function fake(options: FakeOptions) {
     isChatInputCommand: () => options.kind === 'chat',
     isAutocomplete: () => options.kind === 'autocomplete',
     commandName: options.commandName ?? 'ping',
+    user: { id: 'u1' },
     replied: options.replied ?? false,
     deferred: options.deferred ?? false,
     reply,
@@ -47,14 +49,16 @@ function makeCommand(overrides: Partial<Command> = {}): Command {
   };
 }
 
-function setup(command: Command) {
+function setup(command: Command, waitMs = 0) {
   const feature: Feature = { name: 'test', commands: [command] };
+  const take = vi.fn().mockReturnValue(waitMs);
   const ctx: AppContext = {
-    config: { discordToken: 't', quoteEmoji: '💬', quoteScope: 'channel', dataDir: './data' },
+    config: loadConfig({ DISCORD_TOKEN: 't' }),
     db: openDatabase(':memory:'),
     fetch: vi.fn(),
+    rateLimiter: { take },
   };
-  return { handler: createInteractionHandler([feature], ctx), ctx };
+  return { handler: createInteractionHandler([feature], ctx), ctx, take };
 }
 
 afterEach(() => {
@@ -68,6 +72,27 @@ describe('createInteractionHandler', () => {
     const { interaction } = fake({ kind: 'chat' });
     await handler(interaction);
     expect(execute).toHaveBeenCalledWith(interaction, ctx);
+  });
+
+  it('refuses a rate-limited command privately without running it', async () => {
+    const execute = vi.fn().mockResolvedValue(undefined);
+    const { handler, take } = setup(makeCommand({ execute }), 4_200);
+    const { interaction, reply } = fake({ kind: 'chat' });
+    await handler(interaction);
+    expect(take).toHaveBeenCalledWith('u1');
+    expect(execute).not.toHaveBeenCalled();
+    expect(reply).toHaveBeenCalledWith({
+      content: "You're doing that too fast. Try again in 5 seconds.",
+      flags: MessageFlags.Ephemeral,
+    });
+  });
+
+  it('does not count or refuse a command that is exempt', async () => {
+    const execute = vi.fn().mockResolvedValue(undefined);
+    const { handler, take } = setup(makeCommand({ execute, rateLimitExempt: true }), 4_200);
+    await handler(fake({ kind: 'chat' }).interaction);
+    expect(execute).toHaveBeenCalled();
+    expect(take).not.toHaveBeenCalled();
   });
 
   it('ignores an unknown command name without throwing', async () => {

@@ -7,7 +7,7 @@
 1. `loadConfig(process.env)` reads and validates the settings. A `ConfigError` (for example a missing `DISCORD_TOKEN`) is printed and the process exits with status 1.
 2. `collectCommandData(features)` gathers every command definition. If two commands share a name, the error message (naming the command and feature) is printed and the process exits with status 1, before the database is opened or Discord is contacted.
 3. `openDatabase(<DATA_DIR>/clyde.db)` creates the data folder if needed, opens SQLite and applies pending migrations.
-4. An `AppContext` of `{ config, db, fetch }` is built, and the discord.js client is created.
+4. An `AppContext` of `{ config, db, fetch, rateLimiter }` is built, and the discord.js client is created.
 5. Each feature's optional `register(client, ctx)` is called, which attaches event listeners such as the reaction handler.
 6. The interaction router is attached to `InteractionCreate`.
 7. On `ClientReady`, all commands are registered with Discord in one call (`client.application.commands.set`), which replaces the previous set globally. `registerCommands` checks for duplicate names again; a failure there is logged as `Failed to register commands:` and the bot keeps running.
@@ -17,8 +17,8 @@
 
 Defined in `src/core/feature.ts`.
 
-- `AppContext`: `config` (parsed settings), `db` (the SQLite handle) and `fetch` (the HTTP function, type `FetchFn` from `src/core/http.ts`).
-- `Command`: `data` (the slash command as JSON, usually from `SlashCommandBuilder.toJSON()`), `execute(interaction, ctx)`, and an optional `autocomplete(interaction, ctx)`.
+- `AppContext`: `config` (parsed settings), `db` (the SQLite handle) and `fetch` (the HTTP function, type `FetchFn` from `src/core/http.ts`) and `rateLimiter` (the shared per-user limit from `src/core/rateLimit.ts`).
+- `Command`: `data` (the slash command as JSON, usually from `SlashCommandBuilder.toJSON()`), `execute(interaction, ctx)`, an optional `autocomplete(interaction, ctx)`, and an optional `rateLimitExempt` flag.
 - `Feature`: `name`, `commands`, and an optional `register(client, ctx)` for anything that is not a slash command.
 
 The list of active features is the array in `src/features/index.ts`. There is no auto-discovery.
@@ -41,6 +41,10 @@ Everything lives under `DATA_DIR` (default `./data`; `/data` in the container):
 - `attachments/<guild id>/<message id>/<position>.<ext>`: stored quote images.
 
 Paths of stored images are kept in the database relative to `DATA_DIR`, and are checked to stay inside it before being read.
+
+## Rate limiting
+
+`src/core/rateLimit.ts` allows each user `RATE_LIMIT_ACTIONS` actions in any `RATE_LIMIT_SECONDS` (defaults 5 and 30; 0 actions turns it off). There is one limiter per process, held in memory. The router counts every slash command before running it, unless the command sets `rateLimitExempt`, and refuses with an ephemeral message. Anything else a user can trigger, such as a reaction, should call `ctx.rateLimiter.take(userId)` itself before doing any work; a result above 0 means refuse. Autocomplete is not counted, since it fires on every keystroke.
 
 ## Error handling in the router
 

@@ -24,6 +24,11 @@ export function removalMessage(outcome: RemovalOutcome, number: number): string 
   }
 }
 
+/** Shown instead of the preview when the moderator can't read the channel the quote came from. */
+export function hiddenPreview(number: number): string {
+  return `Quote #${number} is from a channel you can't see, or one that no longer exists, so its content isn't shown.`;
+}
+
 export interface RemoveDeps {
   store: QuoteStore;
   dataDir: string;
